@@ -20,7 +20,6 @@ Firebase Hosting + Firestore + login Google. Installabile come app su PC e telef
    regole da `firestore.rules`, app Web registrata → config in `firebase-config.js`.
 2. GitHub → Settings → Secrets and variables → Actions:
    - secret `FIREBASE_SERVICE_ACCOUNT` = JSON della chiave dell'account di servizio
-   - variable `FIREBASE_PROJECT_ID` = id del progetto
 3. Push su `main` → online su `https://<id-progetto>.web.app`
 
 ## Backup
