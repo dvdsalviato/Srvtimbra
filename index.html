@@ -170,6 +170,20 @@ th{font-size:12px;color:var(--mut);font-weight:600}
 td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 tr.off td{color:var(--mut)}
 tr.bad td:first-child{box-shadow:inset 3px 0 var(--warn)}
+#mTab{width:auto;min-width:100%}
+#mTab th,#mTab td{white-space:nowrap}
+#mTab td:first-child,#mTab th:first-child{position:sticky;left:0;background:var(--bg);z-index:1}
+#mTab .pp{display:block}
+#mTab td.note{white-space:normal;min-width:140px}
+.tw{position:relative}
+.tw::before,.tw::after{content:"";position:absolute;top:0;bottom:0;width:28px;pointer-events:none;z-index:2;opacity:0;transition:opacity .2s}
+.tw::before{left:86px;background:linear-gradient(to right,var(--bg),transparent)}
+.tw::after{right:0;background:linear-gradient(to left,var(--bg),transparent)}
+.tw.l::before,.tw.r::after{opacity:1}
+.thint{display:none;align-items:center;justify-content:flex-end;gap:6px;margin:0 0 6px;font-size:13px;color:var(--mut)}
+.thint.on{display:flex}
+.thint button{min-height:36px;width:44px;padding:0;font-size:18px}
+.thint button:disabled{opacity:.3}
 tr.click{cursor:pointer}
 tfoot td{font-weight:700;border-top:2px solid var(--ink)}
 .acts{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0 40px}
@@ -181,7 +195,8 @@ tfoot td{font-weight:700;border-top:2px solid var(--ink)}
     <div class="mnav"><button id="mPrev" aria-label="Mese precedente">‹</button><button id="mNow">Questo mese</button><button id="mNext" aria-label="Mese successivo">›</button></div>
   </div>
   <div class="sum" id="mSum"></div>
-  <div class="scroll"><table id="mTab"></table></div>
+  <div class="thint" id="tHint"><span>Altre colonne</span><button id="tL" aria-label="Colonne a sinistra">←</button><button id="tR" aria-label="Colonne a destra">→</button></div>
+  <div class="tw" id="tWrap"><div class="scroll" id="tScroll"><table id="mTab"></table></div></div>
   <div class="acts">
     <button id="mXls">Scarica Excel</button>
     <button id="mCopy">Copia riepilogo</button>
@@ -303,6 +318,8 @@ function slotsFor(k){
 }
 
 /* ---------- calculation ---------- */
+// primo giorno con dati: prima di questo nessuna ora risulta "mancante"
+function firstKey(){let f=null;for(const k in days){const d=days[k];if(d&&((d.punches||[]).length||(d.abs||[]).length)&&(!f||k<f))f=k;}return f}
 function calc(k){
   const d=days[k]||{};
   const slots=slotsFor(k);
@@ -341,7 +358,8 @@ function calc(k){
     ab[x.type]=(ab[x.type]||0)+Math.max(0,m);});
   const absT=ab.ferie+ab.permesso+ab.malattia;
   const past=parseKey(k)<parseKey(key(new Date()))||(isToday&&!(d.punches||[]).some(p=>p.in&&!p.out)&&(d.punches||[]).length);
-  const miss=past?Math.max(0,sched-ord-absT):0;
+  const fk=firstKey();
+  const miss=past&&fk&&k>=fk?Math.max(0,sched-ord-absT):0;
   const open=(d.punches||[]).some(p=>p.in&&!p.out);
   return {sched,ord,ot,otRaw,worked,ab,absT,miss,errs,open,hol:holiday(k),slots};
 }
@@ -523,11 +541,28 @@ function renderMese(){
   $('#mSum').innerHTML=[['Ore conteggiate',T.worked,''],['Ordinarie',T.ord,''],['Straordinari',T.ot,'ot'],['Ferie',T.ferie,''],['Permessi',T.permesso,''],['Malattia',T.malattia,''],['Mancanti',T.miss,''],['Previste da orario',T.sched,'']]
     .map(([l,v,c])=>`<div class="${c}"><div class="num">${hm(v)}</div><small>${l}${l==='Ore conteggiate'?' · '+T.gg+' giorni':''}</small></div>`).join('');
   const f=v=>v?hm(v):'';
-  $('#mTab').className='stack';
-  $('#mTab').innerHTML=`<thead><tr><th>Giorno</th><th>Timbrature</th><th class="n">Ordinarie</th><th class="n">Straord.</th><th class="n">Ferie</th><th class="n">Permessi</th><th class="n">Malattia</th><th class="n">Mancanti</th><th>Nota</th></tr></thead><tbody>${
-    rows.map(({k,d,c,p})=>`<tr class="click ${c.sched?'':'off'} ${c.errs.length||c.miss?'bad':''}" data-k="${k}"><td>${GG[parseKey(k).getDay()]} ${+k.slice(8)}${c.hol?' · '+esc(c.hol):''}</td><td>${esc(p)}</td><td class="n">${f(c.ord)}</td><td class="n">${f(c.ot)}</td><td class="n">${f(c.ab.ferie)}</td><td class="n">${f(c.ab.permesso)}</td><td class="n">${f(c.ab.malattia)}</td><td class="n">${f(c.miss)}</td><td>${esc(d.note)}${c.errs.length?' <span class="err">⚠ '+esc(c.errs[0])+'</span>':''}</td></tr>`).join('')
-  }</tbody><tfoot><tr><td>Totale</td><td></td><td class="n">${hm(T.ord)}</td><td class="n">${hm(T.ot)}</td><td class="n">${hm(T.ferie)}</td><td class="n">${hm(T.permesso)}</td><td class="n">${hm(T.malattia)}</td><td class="n">${hm(T.miss)}</td><td></td></tr></tfoot>`;
+  const hasNote=rows.some(r=>r.d.note||r.c.errs.length);
+  const cols=[['Ordinarie',r=>f(r.c.ord),hm(T.ord),true],['Straord.',r=>f(r.c.ot),hm(T.ot),true],
+    ['Ferie',r=>f(r.c.ab.ferie),hm(T.ferie),T.ferie>0],['Permessi',r=>f(r.c.ab.permesso),hm(T.permesso),T.permesso>0],
+    ['Malattia',r=>f(r.c.ab.malattia),hm(T.malattia),T.malattia>0],['Mancanti',r=>f(r.c.miss),hm(T.miss),T.miss>0]].filter(c=>c[3]);
+  $('#mTab').className='';
+  $('#mTab').innerHTML=`<thead><tr><th>Giorno</th><th>Timbrature</th>${cols.map(c=>`<th class="n">${c[0]}</th>`).join('')}${hasNote?'<th>Nota</th>':''}</tr></thead><tbody>${
+    rows.map(r=>{const {k,d,c}=r;const pp=d.punches.filter(p=>p.in||p.out).map(p=>`<span class="pp">${esc((p.in||'?')+' – '+(p.out||'?'))}</span>`).join('');
+      return `<tr class="click ${c.sched?'':'off'} ${c.errs.length||c.miss?'bad':''}" data-k="${k}"><td>${GG[parseKey(k).getDay()]} ${+k.slice(8)}${c.hol?'<span class="pp" style="font-size:12px">'+esc(c.hol)+'</span>':''}</td><td>${pp}</td>${cols.map(col=>`<td class="n">${col[1](r)}</td>`).join('')}${hasNote?`<td class="note">${esc(d.note)}${c.errs.length?' <span class="err">⚠ '+esc(c.errs[0])+'</span>':''}</td>`:''}</tr>`}).join('')
+  }</tbody><tfoot><tr><td>Totale</td><td></td>${cols.map(c=>`<td class="n">${c[2]}</td>`).join('')}${hasNote?'<td></td>':''}</tr></tfoot>`;
+  tHint();
 }
+function tHint(){
+  const s=$('#tScroll'),max=s.scrollWidth-s.clientWidth;
+  $('#tHint').classList.toggle('on',max>4);
+  $('#tL').disabled=s.scrollLeft<=2;$('#tR').disabled=s.scrollLeft>=max-2;
+  $('#tWrap').classList.toggle('l',s.scrollLeft>2);$('#tWrap').classList.toggle('r',s.scrollLeft<max-2);
+}
+$('#tScroll').addEventListener('scroll',tHint,{passive:true});
+addEventListener('resize',tHint);
+addEventListener('hashchange',()=>setTimeout(tHint,60));
+$('#tL').onclick=()=>$('#tScroll').scrollBy({left:-$('#tScroll').clientWidth*0.6,behavior:'smooth'});
+$('#tR').onclick=()=>$('#tScroll').scrollBy({left:$('#tScroll').clientWidth*0.6,behavior:'smooth'});
 $('#mTab').onclick=e=>{const r=e.target.closest('tr[data-k]');if(!r)return;sel=r.dataset.k;location.hash='calendario'};
 
 /* ---------- Excel (ExcelJS caricato solo quando serve) ---------- */
