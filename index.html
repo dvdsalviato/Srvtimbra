@@ -6,8 +6,9 @@
 <title>Timbrature</title>
 <meta name="description" content="Timbracartellino personale: pulsanti Entrata e Uscita che registrano l'ora e si possono correggere, calendario mensile, storico timbrature e riepilogo del mese con ore ordinarie, straordinari a quarti d'ora, ferie, permessi e malattia. Calcola tutto in base all'orario aziendale impostato. Simile a un badge presenze o foglio ore.">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icon-192.png">
-<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="theme-color" content="#b8f5d0">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
@@ -30,7 +31,8 @@ input,select{font-size:16px;min-height:44px;border:1px solid var(--line);border-
 
 <style>
 header .wrap{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding-block:10px 4px}
-header h1{font-size:22px;margin-right:auto}
+header h1{font-size:22px;margin-right:auto;display:flex;align-items:center;gap:10px}
+header h1 img{width:34px;height:34px;border-radius:9px}
 .tabs{position:sticky;top:0;z-index:20;background:var(--bg);border-bottom:2px solid var(--ink)}
 .tabs .wrap{padding-block:6px}
 nav{display:flex;gap:4px;flex-wrap:wrap}
@@ -46,7 +48,7 @@ nav a[aria-current=page]{background:var(--ink);color:var(--bg)}
 #warn{background:#ffe08a;color:#3d2c00;padding:10px 16px;font-size:14px;font-weight:600;text-align:center}
 </style>
 <header><div class="wrap">
-  <h1>Timbrature</h1>
+  <h1><img src="logo.svg" alt="">Timbrature</h1>
   <button id="inst">Installa</button>
 </div><div id="warn" role="status" hidden></div></header>
 <div class="tabs" id="tabs" hidden><div class="wrap"><nav>
