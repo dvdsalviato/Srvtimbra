@@ -1,5 +1,5 @@
 // Cache minima: l'app si apre anche senza rete; i dati li gestisce Firestore.
-const C='timbrature-v2',F=['./','index.html','firebase-config.js','manifest.webmanifest','icon-192.png'];
+const C='timbrature-v3',F=['./','index.html','firebase-config.js','manifest.webmanifest','icon-192.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(F)));self.skipWaiting()});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x)))));self.clients.claim()});
 self.addEventListener('fetch',e=>{
