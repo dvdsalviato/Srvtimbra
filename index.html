@@ -77,7 +77,8 @@ nav a[aria-current=page]{background:var(--ink);color:var(--bg)}
 #oggi .hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 .fieldside{background:var(--field);color:var(--fink);padding:28px 24px 32px}
 .fieldside .date{font-size:15px;font-weight:600;text-transform:capitalize}
-.clock{font-size:clamp(64px,13vw,128px);font-weight:700;letter-spacing:-.02em;margin:10px 0 6px}
+.clock{font-size:clamp(64px,13vw,128px);font-weight:700;letter-spacing:-.02em;margin:10px 0 6px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.clock small{font-size:.38em;letter-spacing:0;margin-left:.12em;opacity:.55}
 .state{font-size:17px;font-weight:600}
 .btns{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:22px}
 .big{min-height:84px;font:700 22px "Space Grotesk",sans-serif;border:2px solid var(--fink);background:transparent;color:var(--fink);border-radius:14px}
@@ -481,7 +482,7 @@ function tiles(c){
 function renderOggi(rebuild){
   const k=key(new Date()),c=calc(k);
   $('#tDate').textContent=fmtLong(new Date());
-  $('#tClock').textContent=nowHM();
+  tick();
   const last=(days[k]?.punches||[]).filter(p=>p.in).slice(-1)[0];
   $('#tState').textContent=c.hol?('Festivo: '+c.hol+(c.worked?' · tutto straordinario':'')):c.open?'Sei dentro dalle '+last.in:(days[k]?.punches||[]).length?'Sei fuori · conteggiate '+hm(c.ord+c.ot):'Non hai ancora timbrato oggi';
   $('#bIn').disabled=c.open;$('#bOut').disabled=!c.open;
@@ -647,6 +648,8 @@ function renderAll(rebuildToday,rebuildEditors){renderOggi(rebuildToday||rebuild
 
 /* ---------- boot ---------- */
 renderSet();renderAll(true);route();
+function tick(){const d=new Date(),c=$('#tClock');if(!c)return;c.innerHTML=pad(d.getHours())+':'+pad(d.getMinutes())+'<small>'+pad(d.getSeconds())+'</small>'}
+setInterval(tick,1000);
 setInterval(()=>{renderOggi(false);if($('#v-mese').classList.contains('on'))renderMese()},20000);
 
 /* ---------- auth + live data ---------- */
