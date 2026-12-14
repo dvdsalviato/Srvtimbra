@@ -162,25 +162,27 @@ nav a[aria-current=page]{background:var(--ink);color:var(--bg)}
 </div></section>
 
 <style>
-.sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));border-top:2px solid var(--ink);border-bottom:1px solid var(--line);margin-bottom:20px}
-.sum div{padding:14px 12px 16px;border-right:1px solid var(--line)}
-.sum .num{font-size:34px;font-weight:700}
-.sum small{display:block;color:var(--mut);font-size:13px}
-.sum .ot{background:var(--mint);color:#0b0b0b}.sum .ot small{color:#2a4a37}
+.sum{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px;margin-bottom:16px}
+.sum>div{padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
+.sum .num{font-size:clamp(20px,6vw,28px);font-weight:700}
+.sum small{display:block;color:var(--mut);font-size:12px;line-height:1.3;margin-top:2px}
+.sum .ot{background:var(--mint);border-color:var(--mint);color:#0b0b0b}.sum .ot small{color:#2a4a37}
+@media(max-width:600px){.sum{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.sum>div{padding:8px 9px}}
 table{border-collapse:collapse;width:100%;font-size:14px}
 th,td{text-align:left;padding:8px 8px;border-bottom:1px solid var(--line);vertical-align:top}
 th{font-size:12px;color:var(--mut);font-weight:600}
 td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
-tr.off td{color:var(--mut)}
 tr.bad td:first-child{box-shadow:inset 3px 0 var(--warn)}
 #mTab{width:auto;min-width:100%}
 #mTab th,#mTab td{white-space:nowrap}
 #mTab td:first-child,#mTab th:first-child{position:sticky;left:0;background:var(--bg);z-index:1}
 #mTab .pp{display:block}
 #mTab td.note{white-space:normal;min-width:140px}
+#mTab .hol{display:block;font-size:11px;color:var(--mut)}
+@media(max-width:600px){#mTab{font-size:13px}#mTab th,#mTab td{padding:6px 5px}#mTab th{font-size:11px}#v-mese .bar{padding:10px 0 8px}#v-mese .bar h2{font-size:26px}.acts{margin-top:12px}}
 .tw{position:relative}
 .tw::before,.tw::after{content:"";position:absolute;top:0;bottom:0;width:28px;pointer-events:none;z-index:2;opacity:0;transition:opacity .2s}
-.tw::before{left:86px;background:linear-gradient(to right,var(--bg),transparent)}
+.tw::before{left:var(--dayw,60px);background:linear-gradient(to right,var(--bg),transparent)}
 .tw::after{right:0;background:linear-gradient(to left,var(--bg),transparent)}
 .tw.l::before,.tw.r::after{opacity:1}
 .thint{display:none;align-items:center;justify-content:flex-end;gap:6px;margin:0 0 6px;font-size:13px;color:var(--mut)}
@@ -213,6 +215,13 @@ tfoot td{font-weight:700;border-top:2px solid var(--ink)}
 .set h3{font-size:18px;margin:26px 0 8px}
 .wd{display:grid;grid-template-columns:96px minmax(0,1fr);gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
 .wd .sl{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.wdh{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.cp{min-height:34px;padding:0 10px;font-size:13px;border-radius:8px}
+.cp.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.clip{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--mint);color:#0b0b0b;padding:10px 12px;border-radius:12px;margin:8px 0}
+.clip span{font-weight:600;font-size:14px;margin-right:auto}
+.clip button{min-height:38px;background:#fff;color:#0b0b0b;border-color:#0b0b0b;font-size:14px}
+.clip[hidden]{display:none}
 .kv{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:8px 0}
 .kv input{width:110px}
 .set.wait #sDays,.set.wait .kv{opacity:.45;pointer-events:none}
@@ -221,6 +230,7 @@ tfoot td{font-weight:700;border-top:2px solid var(--ink)}
   <h2>Orario aziendale</h2>
   <p class="hint" id="sWait" hidden>Caricamento orari salvati…</p>
   <p class="hint">Le ore lavorate dentro queste fasce sono ordinarie, quelle fuori sono straordinari. Le ferie e i permessi contano solo dentro le fasce. Le festività nazionali vengono riconosciute da sole.</p>
+  <div class="clip" id="sClip" hidden><span id="sClipTxt"></span><button id="sClipWeek">Incolla da lunedì a venerdì</button><button id="sClipOff">Fine</button></div>
   <div id="sDays"></div>
   <h3>Regole di calcolo</h3>
   <div class="kv"><label for="sQ">Straordinario: si contano solo i blocchi interi di</label>
@@ -550,13 +560,14 @@ function renderMese(){
     ['Malattia',r=>f(r.c.ab.malattia),hm(T.malattia),T.malattia>0],['Mancanti',r=>f(r.c.miss),hm(T.miss),T.miss>0]].filter(c=>c[3]);
   $('#mTab').className='';
   $('#mTab').innerHTML=`<thead><tr><th>Giorno</th><th>Timbrature</th>${cols.map(c=>`<th class="n">${c[0]}</th>`).join('')}${hasNote?'<th>Nota</th>':''}</tr></thead><tbody>${
-    rows.map(r=>{const {k,d,c}=r;const pp=d.punches.filter(p=>p.in||p.out).map(p=>`<span class="pp">${esc((p.in||'?')+' – '+(p.out||'?'))}</span>`).join('');
-      return `<tr class="click ${c.sched?'':'off'} ${c.errs.length||c.miss?'bad':''}" data-k="${k}"><td>${GG[parseKey(k).getDay()]} ${+k.slice(8)}${c.hol?'<span class="pp" style="font-size:12px">'+esc(c.hol)+'</span>':''}</td><td>${pp}</td>${cols.map(col=>`<td class="n">${col[1](r)}</td>`).join('')}${hasNote?`<td class="note">${esc(d.note)}${c.errs.length?' <span class="err">⚠ '+esc(c.errs[0])+'</span>':''}</td>`:''}</tr>`}).join('')
+    rows.map(r=>{const {k,d,c}=r;const pp=d.punches.filter(p=>p.in||p.out).map(p=>`<span class="pp">${esc((p.in||'?')+'–'+(p.out||'?'))}</span>`).join('');
+      return `<tr class="click ${c.errs.length||c.miss?'bad':''}" data-k="${k}"><td>${GG[parseKey(k).getDay()]} ${+k.slice(8)}${c.hol?'<span class="hol">'+esc(c.hol)+'</span>':''}</td><td>${pp}</td>${cols.map(col=>`<td class="n">${col[1](r)}</td>`).join('')}${hasNote?`<td class="note">${esc(d.note)}${c.errs.length?' <span class="err">⚠ '+esc(c.errs[0])+'</span>':''}</td>`:''}</tr>`}).join('')
   }</tbody><tfoot><tr><td>Totale</td><td></td>${cols.map(c=>`<td class="n">${c[2]}</td>`).join('')}${hasNote?'<td></td>':''}</tr></tfoot>`;
   tHint();
 }
 function tHint(){
   const s=$('#tScroll'),max=s.scrollWidth-s.clientWidth;
+  const fc=$('#mTab td');if(fc)$('#tWrap').style.setProperty('--dayw',fc.offsetWidth+'px');
   $('#tHint').classList.toggle('on',max>4);
   $('#tL').disabled=s.scrollLeft<=2;$('#tR').disabled=s.scrollLeft>=max-2;
   $('#tWrap').classList.toggle('l',s.scrollLeft>2);$('#tWrap').classList.toggle('r',s.scrollLeft<max-2);
@@ -617,15 +628,26 @@ $('#mCopy').onclick=async()=>{
 };
 
 /* ---------- settings ---------- */
+let clipW=null;   // giorno copiato
 function renderSet(){
+  const cb=$('#sClip');
+  if(clipW==null){cb.hidden=true;}
+  else{cb.hidden=false;const sl=S.schedule[clipW]||[];
+    $('#sClipTxt').textContent='Copiato '+GGL[clipW]+': '+(sl.length?sl.map(s=>(s[0]||'--:--')+'–'+(s[1]||'--:--')).join(', '):'chiuso');}
   $('#sDays').innerHTML=[1,2,3,4,5,6,0].map(w=>{
     const sl=S.schedule[w]||[];
-    return `<div class="wd"><b>${GGL[w]}</b><div class="sl">${sl.map((s,i)=>`<span class="tg"><input class="tm" type="text" inputmode="numeric" maxlength="5" placeholder="--:--" autocomplete="off" data-w="${w}" data-i="${i}" data-j="0" value="${esc(s[0])}" aria-label="${GGL[w]} fascia ${i+1} inizio"><span>→</span><input class="tm" type="text" inputmode="numeric" maxlength="5" placeholder="--:--" autocomplete="off" data-w="${w}" data-i="${i}" data-j="1" value="${esc(s[1])}" aria-label="${GGL[w]} fascia ${i+1} fine"><button class="x" data-dw="${w}" data-i="${i}" aria-label="Togli fascia">×</button></span>`).join('')}
+    const cp=clipW==null?`<button class="cp" data-cw="${w}">Copia</button>`:clipW===w?`<button class="cp on" data-cw="${w}">Copiato</button>`:`<button class="cp" data-pw="${w}">Incolla</button>`;
+    return `<div class="wd"><div class="wdh"><b>${GGL[w]}</b>${cp}</div><div class="sl">${sl.map((s,i)=>`<span class="tg"><input class="tm" type="text" inputmode="numeric" maxlength="5" placeholder="--:--" autocomplete="off" data-w="${w}" data-i="${i}" data-j="0" value="${esc(s[0])}" aria-label="${GGL[w]} fascia ${i+1} inizio"><span>→</span><input class="tm" type="text" inputmode="numeric" maxlength="5" placeholder="--:--" autocomplete="off" data-w="${w}" data-i="${i}" data-j="1" value="${esc(s[1])}" aria-label="${GGL[w]} fascia ${i+1} fine"><button class="x" data-dw="${w}" data-i="${i}" aria-label="Togli fascia">×</button></span>`).join('')}
     <span class="tg">${sl.length<3?`<button class="add" data-aw="${w}">+ fascia</button>`:''}${!sl.length?'<span class="hint">chiuso</span>':''}</span></div></div>`;}).join('');
   $('#sQ').value=String(S.quarter);$('#sTol').value=S.tol;$('#sPat').value=S.patrono||'';
 }
 $('#sDays').oninput=e=>{const t=e.target;if(t.dataset.w==null||!okTime(t.value))return;S.schedule[t.dataset.w][+t.dataset.i][+t.dataset.j]=t.value;saveSettings();renderAll(false,true)};
+function pasteTo(ws){const src=JSON.parse(JSON.stringify(S.schedule[clipW]||[]));ws.forEach(w=>{if(+w!==clipW)S.schedule[w]=JSON.parse(JSON.stringify(src))});saveSettings();renderSet();renderAll(false,true)}
+$('#sClipWeek').onclick=()=>{if(clipW!=null)pasteTo([1,2,3,4,5])};
+$('#sClipOff').onclick=()=>{clipW=null;renderSet()};
 $('#sDays').onclick=async e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.cw!=null){clipW=clipW===+b.dataset.cw?null:+b.dataset.cw;renderSet();return;}
+  if(b.dataset.pw!=null){pasteTo([+b.dataset.pw]);return;}
   if(b.dataset.aw!=null){const sl=S.schedule[b.dataset.aw]=S.schedule[b.dataset.aw]||[];sl.push(sl.length?['14:00','18:00']:['08:00','12:00']);}
   else if(b.dataset.dw!=null){const f=S.schedule[b.dataset.dw][+b.dataset.i];if(!await ask('Togliere la fascia?',GGL[b.dataset.dw]+' '+(f[0]||'--:--')+' → '+(f[1]||'--:--'),'Togli'))return;S.schedule[b.dataset.dw].splice(+b.dataset.i,1);}else return;
   saveSettings();renderSet();renderAll(false,true)};
