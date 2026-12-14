@@ -167,6 +167,9 @@ nav a[aria-current=page]{background:var(--ink);color:var(--bg)}
 .sum .num{font-size:clamp(20px,6vw,28px);font-weight:700}
 .sum small{display:block;color:var(--mut);font-size:12px;line-height:1.3;margin-top:2px}
 .sum .ot{background:var(--mint);border-color:var(--mint);color:#0b0b0b}.sum .ot small{color:#2a4a37}
+.sum .ok{background:var(--c-ok);border-color:transparent}.sum .fer{background:var(--c-fer);border-color:transparent}.sum .mal{background:var(--c-mal);border-color:transparent}
+.sum .ok small,.sum .fer small,.sum .mal small{color:var(--ink);opacity:.7}
+.sum .miss .num{color:var(--warn)}
 @media(max-width:600px){.sum{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.sum>div{padding:8px 9px}}
 table{border-collapse:collapse;width:100%;font-size:14px}
 th,td{text-align:left;padding:8px 8px;border-bottom:1px solid var(--line);vertical-align:top}
@@ -551,7 +554,7 @@ function monthRows(){
 function renderMese(){
   $('#mTitle').textContent=MESI[month.getMonth()]+' '+month.getFullYear();
   const {rows,T}=monthRows();
-  $('#mSum').innerHTML=[['Ore conteggiate',T.worked,''],['Ordinarie',T.ord,''],['Straordinari',T.ot,'ot'],['Ferie',T.ferie,''],['Permessi',T.permesso,''],['Malattia',T.malattia,''],['Mancanti',T.miss,''],['Previste da orario',T.sched,'']]
+  $('#mSum').innerHTML=[['Ore conteggiate',T.worked,''],['Ordinarie',T.ord,'ok'],['Straordinari',T.ot,'ot'],['Ferie',T.ferie,'fer'],['Permessi',T.permesso,'fer'],['Malattia',T.malattia,'mal'],['Mancanti',T.miss,T.miss?'miss':''],['Previste da orario',T.sched,'']]
     .map(([l,v,c])=>`<div class="${c}"><div class="num">${hm(v)}</div><small>${l}${l==='Ore conteggiate'?' · '+T.gg+' giorni':''}</small></div>`).join('');
   const f=v=>v?hm(v):'';
   const hasNote=rows.some(r=>r.d.note||r.c.errs.length);
