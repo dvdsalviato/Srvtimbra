@@ -224,21 +224,27 @@ tfoot td{font-weight:700;border-top:2px solid var(--ink)}
 .clip{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--mint);color:#0b0b0b;padding:10px 12px;border-radius:12px;margin:8px 0}
 .clip span{font-weight:600;font-size:14px;margin-right:auto}
 .clip button{min-height:38px;background:#fff;color:#0b0b0b;border-color:#0b0b0b;font-size:14px}
-.clip[hidden]{display:none}
+.clip[hidden],.kv[hidden],#sFlex[hidden],#sDays[hidden],.hint[hidden]{display:none}
 .kv{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:8px 0}
 .kv input{width:110px}
 .set.wait #sDays,.set.wait .kv{opacity:.45;pointer-events:none}
 </style>
 <section class="view" id="v-impostazioni"><div class="wrap"><div class="set">
-  <h2>Orario aziendale</h2>
+  <h2>Orario di lavoro</h2>
   <p class="hint" id="sWait" hidden>Caricamento orari salvati…</p>
-  <p class="hint">Le ore lavorate dentro queste fasce sono ordinarie, quelle fuori sono straordinari. Le ferie e i permessi contano solo dentro le fasce. Le festività nazionali vengono riconosciute da sole.</p>
+  <p class="hint" id="sIntro">Le ore lavorate dentro queste fasce sono ordinarie, quelle fuori sono straordinari. Le ferie e i permessi contano solo dentro le fasce. Le festività nazionali vengono riconosciute da sole.</p>
+  <div class="kv"><label for="sMode">Tipo di orario</label><select id="sMode"><option value="fixed">Fisso, con fasce orarie</option><option value="flex">Variabile, a monte ore</option></select></div>
+  <div id="sFlex" hidden>
+    <p class="hint">Per turni che cambiano o lavori senza orario fisso (bar, ristorazione, negozi). Le ore sono ordinarie fino al monte ore, oltre diventano straordinario. Ferie, permessi e malattia contano nel monte settimanale. 0 = nessun limite.</p>
+    <div class="kv"><label for="sFD">Straordinario oltre</label><input id="sFD" type="number" min="0" max="24" step="0.5" inputmode="decimal"><span>ore al giorno</span></div>
+    <div class="kv"><label for="sFW">e oltre</label><input id="sFW" type="number" min="0" max="168" step="0.5" inputmode="decimal"><span>ore a settimana (lun–dom)</span></div>
+  </div>
   <div class="clip" id="sClip" hidden><span id="sClipTxt"></span><button id="sClipWeek">Incolla da lunedì a venerdì</button><button id="sClipOff">Fine</button></div>
   <div id="sDays"></div>
   <h3>Regole di calcolo</h3>
   <div class="kv"><label for="sQ">Straordinario: si contano solo i blocchi interi di</label>
     <select id="sQ"><option value="15">15 min</option><option value="30">30 min</option><option value="1">1 min (nessun arrotondamento)</option></select></div>
-  <div class="kv"><label for="sTol">Tolleranza per ritardi o uscite anticipate (min)</label><input type="number" id="sTol" min="0" max="30" step="1"></div>
+  <div class="kv" id="sTolRow"><label for="sTol">Tolleranza per ritardi o uscite anticipate (min)</label><input type="number" id="sTol" min="0" max="30" step="1"></div>
   <div class="kv"><label for="sPat">Santo patrono del tuo comune (facoltativo, es. 26/08)</label><input id="sPat" placeholder="gg/mm" inputmode="numeric" maxlength="5" autocomplete="off"></div>
   <h3>Copia di sicurezza</h3>
   <div class="kv"><button id="bExp">Esporta tutto (JSON)</button><label class="add" style="display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border:1px dashed var(--line);border-radius:10px;cursor:pointer">Importa JSON<input type="file" id="bImp" accept=".json,application/json" hidden></label><button id="bRest">Ripristina orari precedenti</button><span id="bMsg" class="hint"></span></div>
@@ -302,7 +308,7 @@ document.addEventListener('focusout',e=>{const t=e.target;if(!t.classList?.conta
   if(n!==t.value){t.value=n;t.dispatchEvent(new Event('input',{bubbles:true}))}},true);
 
 /* ---------- state ---------- */
-const DEF={schedule:{1:[['08:00','12:00'],['13:30','17:30']],2:[['08:00','12:00'],['13:30','17:30']],3:[['08:00','12:00'],['13:30','17:30']],4:[['08:00','12:00'],['13:30','17:30']],5:[['08:00','12:00'],['13:30','17:30']],6:[],0:[]},quarter:15,tol:5,patrono:''};
+const DEF={schedule:{1:[['08:00','12:00'],['13:30','17:30']],2:[['08:00','12:00'],['13:30','17:30']],3:[['08:00','12:00'],['13:30','17:30']],4:[['08:00','12:00'],['13:30','17:30']],5:[['08:00','12:00'],['13:30','17:30']],6:[],0:[]},quarter:15,tol:5,patrono:'',mode:'fixed',flexDay:8,flexWeek:40};
 let S=JSON.parse(JSON.stringify(DEF));
 const days={};          // 'YYYY-MM-DD' -> {punches:[{in,out}],abs:[{type,from,to}],note}
 
@@ -327,8 +333,9 @@ function holiday(k){
   if(p&&k===y+'-'+pad(p[2])+'-'+pad(p[1]))return 'Santo patrono';
   return hcache[y][k]||null;
 }
+const isFlex=()=>S.mode==='flex';
 function slotsFor(k){
-  if(holiday(k))return [];
+  if(isFlex()||holiday(k))return [];
   const wd=parseKey(k).getDay();
   return (S.schedule[wd]||[]).map(([a,b])=>[toMin(a),toMin(b)]).filter(([a,b])=>a!=null&&b!=null&&b>a);
 }
@@ -340,13 +347,21 @@ function calc(k){
   const d=days[k]||{};
   const slots=slotsFor(k);
   const isToday=k===key(new Date());
+  const yk=(()=>{const y=new Date();y.setDate(y.getDate()-1);return key(y)})();
   const errs=[];
   const iv=[];
-  (d.punches||[]).forEach((p,i)=>{
+  const ps=d.punches||[];
+  ps.forEach((p,i)=>{
     const a=toMin(p.in);let b=toMin(p.out);
     if(a==null)return;
-    if(b==null){if(isToday){b=toMin(nowHM());if(b<=a)return;}else{errs.push('Manca l\'uscita della timbratura '+(i+1));return;}}
-    if(b<=a){errs.push('Timbratura '+(i+1)+': l\'uscita è prima dell\'entrata');return;}
+    if(b==null){
+      const now=toMin(nowHM());
+      if(isToday){b=now;if(b<=a)return;}
+      else if(k===yk&&i===ps.length-1&&now<a){b=now+1440;}       // turno iniziato ieri sera, ancora in corso
+      else{errs.push('Manca l\'uscita della timbratura '+(i+1));return;}
+    }
+    if(b===a){errs.push('Timbratura '+(i+1)+': entrata e uscita uguali');return;}
+    if(b<a)b+=1440;            // turno oltre la mezzanotte: conta tutto sul giorno in cui è iniziato
     iv.push([a,b]);
   });
   iv.sort((x,y)=>x[0]-y[0]);
@@ -377,7 +392,24 @@ function calc(k){
   const fk=firstKey();
   const miss=past&&fk&&k>=fk?Math.max(0,sched-ord-absT):0;
   const open=(d.punches||[]).some(p=>p.in&&!p.out);
+  if(isFlex())return flexCalc(k,{iv,worked,errs,open,d,q});
   return {sched,ord,ot,otRaw,worked,ab,absT,miss,errs,open,hol:holiday(k),slots};
+}
+/* Orario variabile: nessuna fascia. Ordinarie fino al monte ore del giorno e della settimana
+   (lun–dom, ferie/permessi/malattia contano nel monte settimanale); il resto è straordinario. */
+function flexCalc(k,{iv,worked,errs,open,d,q}){
+  const ab={ferie:0,permesso:0,malattia:0};
+  (d.abs||[]).forEach(x=>{let a=toMin(x.from),b=toMin(x.to);if(a==null||b==null||a===b)return;if(b<a)b+=1440;
+    const m=(b-a)-iv.reduce((s,[p,r])=>s+ov(a,b,p,r),0);ab[x.type]=(ab[x.type]||0)+Math.max(0,m);});
+  const absT=ab.ferie+ab.permesso+ab.malattia;
+  const dayCap=(+S.flexDay||0)>0?S.flexDay*60:Infinity,weekCap=(+S.flexWeek||0)>0?S.flexWeek*60:Infinity;
+  let used=0;
+  if(weekCap<Infinity){const dt=parseKey(k),back=(dt.getDay()+6)%7;
+    for(let i=back;i>0;i--){const p=new Date(dt);p.setDate(dt.getDate()-i);const c=calc(key(p));used+=c.ord+c.absT;}}
+  const ord=Math.min(worked,Math.max(0,dayCap-absT),Math.max(0,weekCap-used-absT));
+  const otRaw=Math.max(0,worked-ord);
+  const ot=Math.floor(otRaw/q)*q;
+  return {sched:0,ord,ot,otRaw,worked,ab,absT,miss:0,errs,open,hol:holiday(k),slots:[],flex:true};
 }
 
 /* ---------- persistence: Firestore with offline cache ----------
@@ -433,7 +465,11 @@ const day=k=>days[k]||(days[k]={punches:[],abs:[],note:''});
 function punch(dir){
   const k=key(new Date()),d=day(k),t=nowHM();
   if(dir==='in')d.punches.push({in:t,out:''});
-  else{const o=[...d.punches].reverse().find(p=>p.in&&!p.out);if(o)o.out=t;else d.punches.push({in:'',out:t});}
+  else{const o=[...d.punches].reverse().find(p=>p.in&&!p.out);
+    if(o)o.out=t;
+    else{const y=new Date();y.setDate(y.getDate()-1);const yk=key(y),yo=(days[yk]?.punches||[]).slice(-1)[0];
+      if(yo&&yo.in&&!yo.out){yo.out=t;saveDay(yk);renderAll(true);return;}
+      d.punches.push({in:'',out:t});}}
   saveDay(k);renderAll(true);
 }
 $('#bIn').onclick=()=>punch('in');
@@ -494,10 +530,19 @@ function tiles(c){
 }
 function renderOggi(rebuild){
   const k=key(new Date()),c=calc(k);
+  const yd=new Date();yd.setDate(yd.getDate()-1);const ylast=(days[key(yd)]?.punches||[]).slice(-1)[0];
+  if(!c.open&&ylast&&ylast.in&&!ylast.out){$('#tDate').textContent=fmtLong(new Date());tick();
+    $('#tState').textContent='Sei dentro da ieri alle '+ylast.in+' (turno notturno)';$('#bIn').disabled=true;$('#bOut').disabled=false;
+    $('#bIn').classList.remove('go');$('#bOut').classList.add('go');}
+  else renderOggiN(rebuild,k,c);
+  const box=$('#tEditor');$('#tTiles').innerHTML=tiles(c);
+  if(rebuild||!editing(box)||box.firstElementChild?.dataset.k!==k)box.innerHTML=editorHTML(k);
+}
+function renderOggiN(rebuild,k,c){
   $('#tDate').textContent=fmtLong(new Date());
   tick();
   const last=(days[k]?.punches||[]).filter(p=>p.in).slice(-1)[0];
-  $('#tState').textContent=c.hol?('Festivo: '+c.hol+(c.worked?' · tutto straordinario':'')):c.open?'Sei dentro dalle '+last.in:(days[k]?.punches||[]).length?'Sei fuori · conteggiate '+hm(c.ord+c.ot):'Non hai ancora timbrato oggi';
+  $('#tState').textContent=c.hol&&!c.flex?('Festivo: '+c.hol+(c.worked?' · tutto straordinario':'')):c.open?'Sei dentro dalle '+last.in:(days[k]?.punches||[]).length?'Sei fuori · conteggiate '+hm(c.ord+c.ot):'Non hai ancora timbrato oggi';
   $('#bIn').disabled=c.open;$('#bOut').disabled=!c.open;
   $('#bIn').classList.toggle('go',!c.open);$('#bOut').classList.toggle('go',c.open);
   $('#tTiles').innerHTML=tiles(c);
@@ -554,7 +599,7 @@ function monthRows(){
 function renderMese(){
   $('#mTitle').textContent=MESI[month.getMonth()]+' '+month.getFullYear();
   const {rows,T}=monthRows();
-  $('#mSum').innerHTML=[['Ore conteggiate',T.worked,''],['Ordinarie',T.ord,'ok'],['Straordinari',T.ot,'ot'],['Ferie',T.ferie,'fer'],['Permessi',T.permesso,'fer'],['Malattia',T.malattia,'mal'],['Mancanti',T.miss,T.miss?'miss':''],['Previste da orario',T.sched,'']]
+  $('#mSum').innerHTML=[['Ore conteggiate',T.worked,''],['Ordinarie',T.ord,'ok'],['Straordinari',T.ot,'ot'],['Ferie',T.ferie,'fer'],['Permessi',T.permesso,'fer'],['Malattia',T.malattia,'mal'],['Mancanti',T.miss,T.miss?'miss':''],['Previste da orario',T.sched,'']].filter(x=>!isFlex()||(x[0]!=='Mancanti'&&x[0]!=='Previste da orario'))
     .map(([l,v,c])=>`<div class="${c}"><div class="num">${hm(v)}</div><small>${l}${l==='Ore conteggiate'?' · '+T.gg+' giorni':''}</small></div>`).join('');
   const f=v=>v?hm(v):'';
   const hasNote=rows.some(r=>r.d.note||r.c.errs.length);
@@ -633,6 +678,8 @@ $('#mCopy').onclick=async()=>{
 /* ---------- settings ---------- */
 let clipW=null;   // giorno copiato
 function renderSet(){
+  const fx=isFlex();$('#sMode').value=fx?'flex':'fixed';$('#sFlex').hidden=!fx;$('#sDays').hidden=fx;if(fx)clipW=null;$('#sIntro').hidden=fx;$('#sTolRow').hidden=fx;
+  $('#sFD').value=S.flexDay??8;$('#sFW').value=S.flexWeek??40;
   const cb=$('#sClip');
   if(clipW==null){cb.hidden=true;}
   else{cb.hidden=false;const sl=S.schedule[clipW]||[];
@@ -646,6 +693,9 @@ function renderSet(){
 }
 $('#sDays').oninput=e=>{const t=e.target;if(t.dataset.w==null||!okTime(t.value))return;S.schedule[t.dataset.w][+t.dataset.i][+t.dataset.j]=t.value;saveSettings();renderAll(false,true)};
 function pasteTo(ws){const src=JSON.parse(JSON.stringify(S.schedule[clipW]||[]));ws.forEach(w=>{if(+w!==clipW)S.schedule[w]=JSON.parse(JSON.stringify(src))});saveSettings();renderSet();renderAll(false,true)}
+$('#sMode').onchange=e=>{S.mode=e.target.value;saveSettings();renderSet();renderAll(false,true)};
+$('#sFD').oninput=e=>{const v=parseFloat(String(e.target.value).replace(',','.'));if(isNaN(v)||v<0)return;S.flexDay=v;saveSettings();renderAll(false,true)};
+$('#sFW').oninput=e=>{const v=parseFloat(String(e.target.value).replace(',','.'));if(isNaN(v)||v<0)return;S.flexWeek=v;saveSettings();renderAll(false,true)};
 $('#sClipWeek').onclick=()=>{if(clipW!=null)pasteTo([1,2,3,4,5])};
 $('#sClipOff').onclick=()=>{clipW=null;renderSet()};
 $('#sDays').onclick=async e=>{const b=e.target.closest('button');if(!b)return;
