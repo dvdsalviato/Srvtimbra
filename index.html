@@ -368,12 +368,6 @@ function calc(k){
   for(let i=1;i<iv.length;i++)if(iv[i][0]<iv[i-1][1])errs.push('Due timbrature si sovrappongono');
   const mg=[];iv.forEach(([a,b])=>{const l=mg[mg.length-1];if(l&&a<=l[1])l[1]=Math.max(l[1],b);else mg.push([a,b])});
   const sched=slots.reduce((s,[a,b])=>s+b-a,0);
-  let ord=0,inside=0;
-  slots.forEach(([a,b])=>{
-    let o=iv.reduce((s,[x,y])=>s+ov(x,y,a,b),0);inside+=o;
-    if(o>0&&(b-a)-o<=(+S.tol||0))o=b-a;
-    ord+=o;
-  });
   const worked=iv.reduce((s,[a,b])=>s+b-a,0);
   /* straordinario: ogni tratto fuori orario (prima, in mezzo, dopo) conta solo a blocchi interi */
   const q=+S.quarter||15;let ot=0,otRaw=0;
@@ -382,15 +376,37 @@ function calc(k){
     slots.forEach(([s,e])=>{pc=pc.flatMap(([x,y])=>{const r=[];if(x<s)r.push([x,Math.min(y,s)]);if(y>e)r.push([Math.max(x,e),y]);return r.filter(([u,v])=>v>u)})});
     pc.forEach(([x,y])=>{otRaw+=y-x;ot+=Math.floor((y-x)/q)*q});
   });
+  /* dentro l'orario tutto va a blocchi interi (es. 15 min):
+     - assenze giustificate (ferie, permesso, malattia): arrotondate per eccesso al blocco, per tipo e per fascia
+     - ore mancanti non giustificate: arrotondate per eccesso (9 min mancanti = 15 min tolti), oltre la tolleranza
+     - ordinarie = fascia meno assenze meno mancanti, quindi sempre a blocchi interi */
+  const unite=L=>{const r=[];L.filter(([x,y])=>y>x).sort((u,v)=>u[0]-v[0]).forEach(([x,y])=>{const l=r[r.length-1];if(l&&x<=l[1])l[1]=Math.max(l[1],y);else r.push([x,y])});return r};
+  const sum=L=>L.reduce((s,[x,y])=>s+y-x,0);
+  const clip=(L,s,e)=>L.map(([x,y])=>[Math.max(x,s),Math.min(y,e)]).filter(([x,y])=>y>x);
+  const absIv={ferie:[],permesso:[],malattia:[]};
+  (d.abs||[]).forEach(x=>{const a=toMin(x.from),b=toMin(x.to);if(a==null||b==null||b<=a)return;(absIv[x.type]||(absIv[x.type]=[])).push([a,b])});
+  const allAbs=unite(Object.values(absIv).flat());
+  const ceilQ=m=>Math.ceil(m/q)*q;
+  const tol=+S.tol||0;
   const ab={ferie:0,permesso:0,malattia:0};
-  (d.abs||[]).forEach(x=>{const a=toMin(x.from),b=toMin(x.to);if(a==null||b==null||b<=a)return;
-    let m=slots.reduce((s,[p,r])=>s+ov(a,b,p,r),0);
-    m-=iv.reduce((s,[p,r])=>s+slots.reduce((t,[u,v])=>t+Math.max(0,Math.min(b,r,v)-Math.max(a,p,u)),0),0);
-    ab[x.type]=(ab[x.type]||0)+Math.max(0,m);});
+  let ord=0,missQ=0,inside=0;
+  slots.forEach(([s,e])=>{
+    const len=e-s;
+    const A=clip(allAbs,s,e);
+    const wIn=clip(mg,s,e);inside+=sum(wIn);
+    // lavorato nella fascia, esclusi i tratti già coperti da un'assenza
+    let W=sum(wIn);wIn.forEach(([x,y])=>A.forEach(([u,v])=>{W-=Math.max(0,Math.min(y,v)-Math.max(x,u))}));
+    let mr=Math.max(0,len-sum(A)-W);
+    if(mr>0&&mr<=tol&&(W>0||A.length))mr=0;
+    const mq=Math.min(len,ceilQ(mr));
+    let room=len-mq,absSlot=0;
+    Object.keys(absIv).forEach(t=>{const m=Math.min(room-absSlot,ceilQ(sum(unite(clip(absIv[t],s,e)))));if(m>0){ab[t]=(ab[t]||0)+m;absSlot+=m;}});
+    missQ+=mq;ord+=Math.max(0,len-mq-absSlot);
+  });
   const absT=ab.ferie+ab.permesso+ab.malattia;
   const past=parseKey(k)<parseKey(key(new Date()))||(isToday&&!(d.punches||[]).some(p=>p.in&&!p.out)&&(d.punches||[]).length);
   const fk=firstKey();
-  const miss=past&&fk&&k>=fk?Math.max(0,sched-ord-absT):0;
+  const miss=past&&fk&&k>=fk?missQ:0;
   const open=(d.punches||[]).some(p=>p.in&&!p.out);
   if(isFlex())return flexCalc(k,{iv,worked,errs,open,d,q});
   return {sched,ord,ot,otRaw,worked,ab,absT,miss,errs,open,hol:holiday(k),slots};
